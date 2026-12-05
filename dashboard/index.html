@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — 240 pre-token protocols ranked by fitted implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Token Launch Radar</h1>
+    <p class="sub">240 pre-token protocols, ranked by fitted implied value. Every value term was fitted on the snapshot's own live tokens and kept only if it improved held-out fit on two blind splits.</p>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<section class="controls" aria-label="Board controls">
+  <input id="q" type="search" placeholder="Search name or slug…" aria-label="Search">
+  <select id="group" aria-label="Category group">
+    <option value="">All groups</option>
+    <option value="dex">DEX &amp; derivatives</option>
+    <option value="lend">Lending &amp; staking</option>
+    <option value="yield">Yield</option>
+    <option value="bridge">Bridges</option>
+    <option value="rwa">RWA</option>
+    <option value="basis">Basis trading</option>
+    <option value="cex">CEX</option>
+    <option value="other">Other</option>
+  </select>
+  <select id="chain" aria-label="Chain"><option value="">All chains</option></select>
+  <select id="sort" aria-label="Sort by">
+    <option value="value">Sort: implied value</option>
+    <option value="tvl">Sort: TVL</option>
+    <option value="growth">Sort: 7d growth</option>
+    <option value="age">Sort: age without token</option>
+    <option value="name">Sort: name A–Z</option>
+  </select>
+</section>
+
+<p class="count" id="count"></p>
+
+<main>
+  <table id="board">
+    <thead><tr>
+      <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="group">Group</th>
+      <th data-k="tvl">TVL</th><th data-k="growth">7d</th><th data-k="age">Age, no token</th>
+      <th data-k="value">Implied value</th><th>Farm steps</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <section id="detail" class="detail" hidden></section>
+
+  <section class="live">
+    <h2>Live comparables — fitted value vs actual market cap</h2>
+    <p class="sub">The 24 largest protocols that already trade. The same function scores them; the gap shows where the model is conservative or generous. These 24 are the biggest winners, so most ratios run above 1 — across all 128 live protocols the median actual/fitted is 1.29×.</p>
+    <table>
+      <thead><tr><th>Protocol</th><th>TVL</th><th>Model implied</th><th>Actual mcap</th><th>Mcap / implied</th></tr></thead>
+      <tbody id="liveRows"></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>
+  <h2>How the value is fitted</h2>
+  <p>log10(implied) = 2.8229 + 0.5292·log10(TVL) − 1.6129·growth + category offset. Fitted by least squares on the 128 live-token protocols in the sealed snapshot (target log10 market cap). Growth is the 7-day TVL change clamped to −50%…+200%, its tilt winsorized to ±0.30 dex. Category offsets are shrunk toward zero (k=20): basis ×1.43, bridge ×1.24, CEX ×1.27, DEX ×1.08, lending ×0.56, other ×1.43, RWA ×1.14, yield ×0.71. Age without a token and chain count were tested in five forms each and dropped — neither improved held-out fit on both blind splits. Values are circulating-mcap scale; CoinGecko cross-check (126 tokens): median FDV/TVL 0.245. Snapshot: DefiLlama, 14 Nov 2026. These are estimates, not prices.</p>
+</footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

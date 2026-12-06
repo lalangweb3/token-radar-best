@@ -38,12 +38,12 @@
 
   // ---- header stats ----
   var top = rows[0];
-  var med = rows[Math.floor(rows.length / 2)];
+  var preCount = rows.filter(function (r) { return r.token_status === 'pre-token'; }).length;
   $('stats').innerHTML =
-    '<div class="stat"><b>' + rows.length + '</b><span>pre-token ranked</span></div>' +
+    '<div class="stat"><b>' + rows.length + '</b><span>protocols ranked</span></div>' +
+    '<div class="stat"><b>' + preCount + '</b><span>pre-token, no ticker</span></div>' +
     '<div class="stat"><b>' + D.watchlist_size + '</b><span>watchlist covered</span></div>' +
-    '<div class="stat"><b>' + fmtUsd(top.implied_value_usd) + '</b><span>top implied value</span></div>' +
-    '<div class="stat"><b>' + fmtUsd(med.implied_value_usd) + '</b><span>median implied value</span></div>';
+    '<div class="stat"><b>' + fmtUsd(top.implied_value_usd) + '</b><span>top implied value</span></div>';
 
   // ---- chain filter options (top chains by rows) ----
   var chainCount = {};
@@ -65,16 +65,18 @@
   var hash = readHash();
   var state = {
     q: hash.q || '', group: hash.g || '', chain: hash.c || '',
-    sort: hash.s || 'value', detail: hash.d || ''
+    sort: hash.s || 'value', detail: hash.d || '', status: hash.t || ''
   };
   $('q').value = state.q; $('group').value = state.group;
   $('chain').value = state.chain; $('sort').value = state.sort;
+  $('status').value = state.status;
 
   function writeHash() {
     var parts = [];
     if (state.q) parts.push('q=' + encodeURIComponent(state.q));
     if (state.group) parts.push('g=' + encodeURIComponent(state.group));
     if (state.chain) parts.push('c=' + encodeURIComponent(state.chain));
+    if (state.status) parts.push('t=' + encodeURIComponent(state.status));
     if (state.sort !== 'value') parts.push('s=' + encodeURIComponent(state.sort));
     if (state.detail) parts.push('d=' + encodeURIComponent(state.detail));
     history.replaceState(null, '', parts.length ? '#' + parts.join('&') : '#');
@@ -86,6 +88,7 @@
     var q = state.q.trim().toLowerCase();
     var list = rows.filter(function (r) {
       if (state.group && r.model.cat_group !== state.group) return false;
+      if (state.status && r.token_status !== state.status) return false;
       if (state.chain && (r.chains || []).indexOf(state.chain) < 0) return false;
       if (q && (r.name + ' ' + r.slug).toLowerCase().indexOf(q) < 0) return false;
       return true;
@@ -110,6 +113,8 @@
         '<td><span class="rank">' + r.rank + '</span></td>' +
         '<td><b>' + esc(r.name) + '</b><br><span class="pill">' + esc(r.slug) + '</span></td>' +
         '<td><span class="pill">' + (GROUP_LABEL[r.model.cat_group] || r.model.cat_group) + '</span></td>' +
+        '<td><span class="pill' + (r.token_status === 'pre-token' ? '' : ' warn') + '">' +
+        (r.token_status === 'pre-token' ? 'Pre-token' : 'Ticker recorded') + '</span></td>' +
         '<td class="num">' + fmtUsd(r.tvl_usd) + '</td>' +
         '<td class="num ' + gCls + '">' + g + '</td>' +
         '<td class="num">' + fmtAge(r.age_days) + '</td>' +
@@ -132,6 +137,7 @@
       '<h2>#' + row.rank + ' — ' + esc(row.name) + '</h2>' +
       '<p class="sub">' + esc(row.category) + ' · ' + esc(chainText) +
       ' · ' + fmtAge(row.age_days) + ' without a token · ' + row.farm_steps.length + ' farm steps</p>' +
+      '<p class="sub">Token status: <b>' + (row.token_status === 'pre-token' ? 'pre-token — no ticker recorded in the snapshot' : 'ticker recorded (' + esc(row.symbol || '') + ') — no traded cap in the snapshot; verify the token is not already trading before farming') + '</b></p>' +
       '<div class="grid">' +
       '<div class="cell"><b>' + fmtUsd(row.implied_value_usd) + '</b><span>implied value</span></div>' +
       '<div class="cell"><b>' + fmtUsd(row.tvl_usd) + '</b><span>TVL</span></div>' +
@@ -170,6 +176,7 @@
 
   $('q').addEventListener('input', function () { state.q = $('q').value; writeHash(); renderRows(); });
   $('group').addEventListener('change', function () { state.group = $('group').value; writeHash(); renderRows(); });
+  $('status').addEventListener('change', function () { state.status = $('status').value; writeHash(); renderRows(); });
   $('chain').addEventListener('change', function () { state.chain = $('chain').value; writeHash(); renderRows(); });
   $('sort').addEventListener('change', function () { state.sort = $('sort').value; writeHash(); renderRows(); });
   $('rows').addEventListener('click', function (e) {

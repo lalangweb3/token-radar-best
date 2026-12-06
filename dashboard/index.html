@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Launch Radar — 240 pre-token protocols ranked by fitted implied value</title>
+<title>Token Launch Radar — 240 protocols ranked by fitted implied value</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
   <div>
     <h1>Token Launch Radar</h1>
-    <p class="sub">240 pre-token protocols, ranked by fitted implied value. Every value term was fitted on the snapshot's own live tokens and kept only if it improved held-out fit on two blind splits.</p>
+    <p class="sub">240 protocols ranked by fitted implied value. Traded-token screens applied — CEX, bridges, liquid staking, wrapped/staked, versioned deployments, CoinGecko-listed, BTC-pegged — and every row carries an explicit token status: pre-token, or ticker recorded in the snapshot.</p>
   </div>
   <div class="stats" id="stats"></div>
 </header>
@@ -22,11 +22,14 @@
     <option value="dex">DEX &amp; derivatives</option>
     <option value="lend">Lending &amp; staking</option>
     <option value="yield">Yield</option>
-    <option value="bridge">Bridges</option>
     <option value="rwa">RWA</option>
     <option value="basis">Basis trading</option>
-    <option value="cex">CEX</option>
     <option value="other">Other</option>
+  </select>
+  <select id="status" aria-label="Token status">
+    <option value="">All token statuses</option>
+    <option value="pre-token">Pre-token</option>
+    <option value="ticker-recorded">Ticker recorded</option>
   </select>
   <select id="chain" aria-label="Chain"><option value="">All chains</option></select>
   <select id="sort" aria-label="Sort by">
@@ -44,6 +47,7 @@
   <table id="board">
     <thead><tr>
       <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="group">Group</th>
+      <th>Token status</th>
       <th data-k="tvl">TVL</th><th data-k="growth">7d</th><th data-k="age">Age, no token</th>
       <th data-k="value">Implied value</th><th>Farm steps</th>
     </tr></thead>
@@ -65,6 +69,8 @@
 <footer>
   <h2>How the value is fitted</h2>
   <p>log10(implied) = 2.8229 + 0.5292·log10(TVL) − 1.6129·growth + category offset. Fitted by least squares on the 128 live-token protocols in the sealed snapshot (target log10 market cap). Growth is the 7-day TVL change clamped to −50%…+200%, its tilt winsorized to ±0.30 dex. Category offsets are shrunk toward zero (k=20): basis ×1.43, bridge ×1.24, CEX ×1.27, DEX ×1.08, lending ×0.56, other ×1.43, RWA ×1.14, yield ×0.71. Age without a token and chain count were tested in five forms each and dropped — neither improved held-out fit on both blind splits. Values are circulating-mcap scale; CoinGecko cross-check (126 tokens): median FDV/TVL 0.245. Snapshot: DefiLlama, 14 Nov 2026. These are estimates, not prices.</p>
+  <h2>How traded tokens are kept off the board</h2>
+  <p>A missing market cap in the snapshot does not prove a protocol is pre-token, so every candidate must also pass seven screens read off the snapshot's own fields — never a hardcoded list of names: CEX category; bridge categories; Liquid Staking / Liquid Restaking / Staking Pool categories; “wrapped” or “staked” in the name; a version marker (V2, V3, …) in the name; a CoinGecko id; a BTC-pegged category. The screens remove 133 of the v1 top 240, including the whole v1 top 10. The 40 watchlist rows are exempt — the competition requires all of them on the board — including two, Reti Pooling (Staking Pool) and Saturn (Stablecoin Wrapper), that trip the liquid-staking and wrapped screens. Token status: “pre-token” means the snapshot records neither a ticker nor a traded cap; “ticker recorded” means a token ticker is recorded but no traded cap — verify the token is not already trading before farming. The ticker alone is not a screen: 288 snapshot protocols carry one, and excluding them all would leave too few rows for a 240-row board.</p>
 </footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>

@@ -24,6 +24,16 @@
 //   FDV/mcap 1.41x, median FDV/TVL 0.245 vs snapshot mcap/TVL median 0.205 —
 //   same order of magnitude, so no extra scale factor is applied.
 //   Example: TVL $100M -> ~$16M implied (dex, flat growth); $1B -> ~$53M.
+// Board eligibility (v2): mcap-null alone does not prove pre-token, so every
+// board candidate passes the traded-token screens in exclusionReason (CEX,
+// bridge, liquid-staking, wrapped/staked, version marker, gecko-listed,
+// BTC-pegged) — deterministic rules from snapshot fields, no hardcoded
+// names. The 40 watchlist rows are exempt (competition gate requires them
+// all). Rows the screens cannot clear are NOT silently kept: a recorded
+// ticker (symbol) is carried as an explicit per-row token_status
+// ('pre-token' vs 'ticker-recorded') and filterable in the dashboard.
+// The screens do not touch the fit set (128 live comparables), so the
+// fitted constants and held-out RMSE above are unchanged in v2.
 
 export interface SnapshotProtocol {
   slug: string;
@@ -81,7 +91,7 @@ export const MODEL: ModelConstants = {
   },
 };
 
-export const MODEL_VERSION = 'radar-2-heldout';
+export const MODEL_VERSION = 'radar-2-heldout-v2-screen';
 export const BOARD_ROWS = 240;
 export const LIVE_ROWS = 24;
 
@@ -195,6 +205,89 @@ export function isRankable(p: SnapshotProtocol): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Traded-token screens (v2): the snapshot's mcap field alone does NOT prove a
+// protocol is pre-token — it is null for whole families whose token already
+// trades (centralized venues, bridges, wrapped/staked receipts). The board
+// therefore screens every candidate with deterministic rules read off the
+// snapshot's own fields — category, name, gecko_id — never a hardcoded list
+// of names. A rule returns its id, or null when the protocol passes.
+//   E1  category is CEX — a trading venue, not a token launch.
+//   E2  bridge group (Bridge / Cross Chain Bridge / Canonical Bridge) — a
+//       bridged representation of an asset that already trades.
+//   E3  Liquid Staking / Liquid Restaking / Staking Pool — a receipt token
+//       for an asset that already trades (stETH-style derivatives).
+//   E4  name (or category) contains wrapped/staked/wrap — same receipt logic,
+//       caught by wording instead of category.
+//   E5  version marker in the name (V2, V3, V4, V12, …) — a versioned
+//       deployment of a protocol whose token already trades.
+//   E6  gecko_id present — CoinGecko lists a token for this entry, so a
+//       token exists even though the snapshot records no traded mcap.
+//   E7  category names a BTC-pegged representation (Anchor BTC, Restaked BTC,
+//       Decentralized BTC) — a representation of BTC, which already trades.
+// On the sealed snapshot (6 Dec 2026) the screens remove 313 of 630
+// mcap-null protocols, 133 of the v1 top 240 — including the entire v1 top
+// 10 (CEX venues + bridges) — and leave a 317-protocol pool, enough for a
+// 240-row board. The 40 watchlist rows are EXEMPT: the competition's own
+// gate requires every watchlist slug on the board, and the watchlist is the
+// competition's certified pre-token set (0 of 40 carry a symbol or gecko_id).
+// Exactly two watchlist rows trip a screen (reti-pooling, Staking Pool, E3;
+// saturn, Stablecoin Wrapper, E4) and are kept for that reason; both are
+// named in the dashboard methodology.
+//   NOT a screen: the symbol field. All 128 live protocols carry a symbol,
+//   but so do 288 of 630 mcap-null protocols — applying it as a hard screen
+//   would shrink the pool to 198 rows, below the 240-row board. Instead the
+//   symbol is carried as an explicit per-row token status (below), so the
+//   board still separates "no ticker recorded" from "ticker recorded, no
+//   traded mcap in the snapshot" and the dashboard can filter on it.
+//   The fit set is UNCHANGED by the screens: the 128 live protocols are
+//   comparables by definition (they trade; their mcap is observed), so the
+//   fitted constants and the held-out RMSE (A 0.8981 / B 0.8926) still hold.
+// ---------------------------------------------------------------------------
+
+const VERSION_MARKER = /\bV\d+(\.\d+)?\b/i;
+
+export function exclusionReason(p: SnapshotProtocol): string | null {
+  if (p.category === 'CEX') return 'E1-cex-category';
+  if (groupOf(p.category) === 'bridge') return 'E2-bridge-category';
+  if (
+    p.category === 'Liquid Staking' ||
+    p.category === 'Liquid Restaking' ||
+    p.category === 'Staking Pool'
+  ) {
+    return 'E3-liquid-staking-category';
+  }
+  const name = (p.name ?? '').toLowerCase();
+  if (
+    name.includes('wrapped') ||
+    name.includes('staked') ||
+    p.category.toLowerCase().includes('wrap')
+  ) {
+    return 'E4-wrapped-staked-name';
+  }
+  if (VERSION_MARKER.test(p.name ?? '')) return 'E5-version-marker';
+  if (p.gecko_id) return 'E6-gecko-listed';
+  if (p.category.includes('BTC')) return 'E7-btc-pegged-category';
+  return null;
+}
+
+/** Board-eligible: passes every traded-token screen. Watchlist rows bypass
+ *  the screens (see above) and are forced in by buildBoard instead. */
+export function isBoardEligible(p: SnapshotProtocol): boolean {
+  return exclusionReason(p) === null;
+}
+
+/** Explicit token status, carried on every board row and shown in the
+ *  dashboard. 'pre-token': the snapshot records no ticker and no traded
+ *  mcap for this entry. 'ticker-recorded': the snapshot records a token
+ *  ticker (symbol) but no traded mcap — the token exists in the registry;
+ *  verify it is not already trading before farming. */
+export type TokenStatus = 'pre-token' | 'ticker-recorded';
+
+export function tokenStatus(p: SnapshotProtocol): TokenStatus {
+  return p.symbol ? 'ticker-recorded' : 'pre-token';
+}
+
+// ---------------------------------------------------------------------------
 // Farm plans: concrete steps with cost + time, templated by category group and
 // by the protocol's own first chain (gas tier looked up from the chain name).
 // ---------------------------------------------------------------------------
@@ -285,10 +378,14 @@ function nameOf(p: SnapshotProtocol): string {
 }
 
 // ---------------------------------------------------------------------------
-// Board: 240 pre-token rows (all 40 watchlist forced in), ranked by implied
-// value; ties broken by age without a token (older first), then slug.
-// Live rows are NOT board rows: the 24 largest live protocols are comparables
-// in data.js so the dashboard can show fitted value vs actual market cap.
+// Board: 240 rows (all 40 watchlist forced in), ranked by implied value;
+// ties broken by age without a token (older first), then slug. Candidates
+// are the mcap-null protocols that pass the traded-token screens
+// (exclusionReason); watchlist rows bypass the screens because the gate
+// requires all 40. Slots freed by the screens are refilled from the next
+// best eligible protocols, so the board stays 240 rows. Live rows are NOT
+// board rows: the 24 largest live protocols are comparables in data.js so
+// the dashboard can show fitted value vs actual market cap.
 // ---------------------------------------------------------------------------
 
 export interface ModelBreakdown {
@@ -311,7 +408,7 @@ export interface BoardRow {
   listed_at: string | null;
   gecko_id: string | null;
   symbol: string | null;
-  token_status: 'pre-token';
+  token_status: TokenStatus;
   age_days: number | null;
   implied_value_usd: number;
   model: ModelBreakdown;
@@ -358,14 +455,17 @@ function compareScored(a: Scored, b: Scored): number {
 }
 
 export function buildBoard(snapshot: Snapshot): BoardRow[] {
+  const watch = new Set(snapshot.watchlist);
   const scored: Scored[] = [];
   for (const p of snapshot.protocols) {
     if (!isRankable(p)) continue;
+    // Watchlist rows bypass the traded-token screens (gate requires all 40);
+    // every other candidate must pass them.
+    if (!watch.has(p.slug) && !isBoardEligible(p)) continue;
     const breakdown = impliedValue(p, snapshot.as_of);
     scored.push({ p, implied: breakdown.implied, breakdown });
   }
   scored.sort(compareScored);
-  const watch = new Set(snapshot.watchlist);
   let picked = scored.slice(0, BOARD_ROWS);
   const pickedSlugs = new Set(picked.map((s) => s.p.slug));
   const missing = scored.filter((s) => watch.has(s.p.slug) && !pickedSlugs.has(s.p.slug));
@@ -387,11 +487,11 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
       chains: s.p.chains,
       tvl_usd: s.p.tvl_usd,
       change_7d: s.p.change_7d,
-      mcap_usd: null, // board rows are pre-token by construction; the snapshot's 0 means "no traded cap"
+      mcap_usd: null, // board rows carry no traded mcap in the snapshot
       listed_at: s.p.listed_at,
       gecko_id: s.p.gecko_id,
       symbol: s.p.symbol,
-      token_status: 'pre-token',
+      token_status: tokenStatus(s.p),
       age_days: b.age,
       implied_value_usd: s.implied,
       model: {
@@ -476,6 +576,20 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
   }
   for (const w of snapshot.watchlist) {
     if (!board.some((r) => r.slug === w)) return `watchlist slug ${w} is missing from the board`;
+  }
+  const watch = new Set(snapshot.watchlist);
+  const bySlug = new Map(snapshot.protocols.map((p) => [p.slug, p]));
+  for (const row of board) {
+    const p = bySlug.get(row.slug);
+    if (!p) return `row ${row.slug} is not in the snapshot`;
+    // v2: every non-watchlist row must pass the traded-token screens, and
+    // the token status must match the snapshot's symbol field.
+    if (!watch.has(row.slug) && !isBoardEligible(p)) {
+      return `row ${row.slug} trips traded-token screen ${exclusionReason(p)}`;
+    }
+    if (row.token_status !== tokenStatus(p)) {
+      return `row ${row.slug} has token_status ${row.token_status}, expected ${tokenStatus(p)}`;
+    }
   }
   return null;
 }

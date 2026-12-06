@@ -26,6 +26,7 @@ td.val { color: #22d3ee; font-weight: 700; white-space: nowrap; }
 td.neg { color: #f87171; }
 td.pos { color: #4ade80; }
 .pill { display: inline-block; background: #1f2937; border-radius: 20px; padding: 2px 9px; font-size: 12px; color: #d1d5db; }
+.pill.warn { background: #3f2d06; border: 1px solid #92600a; color: #fbbf24; }
 .rank { display: inline-block; min-width: 30px; font-weight: 700; color: #22d3ee; }
 .detail { margin: 18px 0; background: #111827; border: 1px solid #22d3ee; border-radius: 12px; padding: 18px 20px; }
 .detail h2 { font-size: 23px; }
@@ -48,4 +49,5 @@ footer h2 { color: #d1d5db; }
   h1 { font-size: 23px; }
   .top, .controls, main, footer { padding-left: 12px; padding-right: 12px; }
   thead th:nth-child(3), tbody td:nth-child(3) { display: none; }
+  thead th:nth-child(4), tbody td:nth-child(4) { display: none; }
 }
